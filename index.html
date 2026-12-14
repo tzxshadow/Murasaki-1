@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FELIZ ANIVERSARIO</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #040b18; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { max-width: 100vw; max-height: 100vh; width: auto; height: auto; background: #040b18; }
+</style>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<script>
+const ANCHO = 980, ALTO = 760;
+const FONDO = "#040b18";
+const PASO_X = 11, PASO_Y = 14;
+const MARGEN_X = 36, MARGEN_Y_ARR = 28, MARGEN_Y_ABJ = 92;
+const DURACION_ENCENDIDO = 7.0;
+
+const GLIFOS = " .·:-=+*#%0123456789ABCDEFGHJKLMNPQRSTUVWXYZ".split("");
+const LED_ARBOL = ["#061b29","#092c3d","#0d4054","#12586e","#19758c","#2596ad","#47bdd1","#9be7f5"];
+const LED_TRONCO = ["#1f1612","#36251d","#4d3428"];
+const LED_LUCES = ["#60a5fa","#38bdf8","#93c5fd","#67e8f9"];
+const LED_CORAZON = "#b9f4ff";
+const LED_DORADO = ["#eab308","#facc15","#fde047","#fff4ad"];
+const LED_APAGADO = "#07172b";
+const LED_AMBIENTE = "#102238";
+const MASCARA_ESTRELLA = [
+  "    +    ",
+  "    *    ",
+  "   ***   ",
+  "  *****  ",
+  "*********",
+  " ******* ",
+  "  ** **  ",
+  " **   ** ",
+  "**     **",
+];
+
+// Generador aleatorio con semilla (para que siempre se vea igual)
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const azar = mulberry32(20261206);
+const randrange = (a, b) => a + Math.floor(azar() * (b - a));
+const randint = (a, b) => randrange(a, b + 1);
+const uniform = (a, b) => a + (b - a) * azar();
+const elegir = (arr) => arr[Math.floor(azar() * arr.length)];
+
+const TAU = Math.PI * 2;
+const limitar01 = (v) => Math.max(0, Math.min(1, v));
+const facilidadCubica = (v) => 1 - Math.pow(1 - limitar01(v), 3);
+
+function linspace(ini, fin, n) {
+  if (n <= 1) return n === 1 ? [ini] : [];
+  const r = [];
+  for (let i = 0; i < n; i++) r.push(ini + (fin - ini) * i / (n - 1));
+  return r;
+}
+
+function rotarY(pts, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return pts.map(([x, y, z]) => [x * c + z * s, y, -x * s + z * c]);
+}
+function rotarX(pts, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return pts.map(([x, y, z]) => [x, y * c - z * s, y * s + z * c]);
+}
+
+function generarArbol() {
+  const puntos = [], tipos = [], luces = [];
+  const niveles = 18;
+
+  for (let nivel = 0; nivel < niveles; nivel++) {
+    const fraccion = nivel / (niveles - 1);
+    const y = -175 + fraccion * 320;
+    const radio = 12 + Math.pow(fraccion, 0.92) * 145;
+    const cantidad = 18 + nivel * 3;
+    for (let i = 0; i < cantidad; i++) {
+      const angulo = TAU * 1.4 * i / cantidad + nivel * 0.55;
+      const ondulacion = 1 + 0.16 * Math.sin(angulo * 5 + nivel);
+      const rp = radio * ondulacion;
+      puntos.push([rp * Math.cos(angulo), y + 7 * Math.cos(angulo * 3), rp * Math.sin(angulo)]);
+      tipos.push(1);
+      luces.push(Math.max(0, Math.min(1,
+        0.18 + 0.55 * fraccion + 0.27 * (0.5 + 0.5 * Math.cos(angulo - 0.6)))));
+    }
+  }
+
+  linspace(148, 205, 7).forEach((y, nivel) => {
+    for (let i = 0; i < 10; i++) {
+      const angulo = TAU * i / 10;
+      puntos.push([22 * Math.cos(angulo), y, 22 * Math.sin(angulo)]);
+      tipos.push(0);
+      luces.push(0.35 + 0.1 * nivel);
+    }
+  });
+
+  const tiempos = linspace(0, TAU, 26);
+  const corazonX = tiempos.map((t) => 16 * Math.pow(Math.sin(t), 3));
+  const corazonY = tiempos.map((t) =>
+    -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)));
+  const corazones = [
+    [-165, -45, 20, 1.5],
+    [168, -30, -15, 1.5],
+    [-145, 85, -25, 1.25],
+    [145, 85, 25, 1.25],
+  ];
+  for (const [cx, cy, cz, esc] of corazones) {
+    for (let i = 0; i < corazonX.length; i++) {
+      puntos.push([cx + corazonX[i] * esc, cy + corazonY[i] * esc, cz]);
+      tipos.push(2);
+      luces.push(0.95);
+    }
+  }
+
+  const orden = puntos.map((_, i) => i).sort((a, b) => puntos[b][1] - puntos[a][1]);
+  return {
+    pts: orden.map((i) => puntos[i]),
+    tipos: orden.map((i) => tipos[i]),
+    luces: orden.map((i) => luces[i]),
+    alturas: orden.map((i) => puntos[i][1]),
+  };
+}
+
+function generarMascaraEstrella() {
+  const res = [];
+  const cf = Math.floor(MASCARA_ESTRELLA.length / 2);
+  const cc = Math.floor(MASCARA_ESTRELLA[0].length / 2);
+  MASCARA_ESTRELLA.forEach((renglon, fila) => {
+    [...renglon].forEach((ch, col) => {
+      if (ch !== " ") {
+        const df = fila - cf, dc = col - cc;
+        res.push([df, dc, ch, Math.max(Math.abs(df), Math.abs(dc)) / cc]);
+      }
+    });
+  });
+  return res.sort((a, b) => a[3] - b[3]);
+}
+
+// Cantidad de elementos <= valor en arreglo ordenado (bisect_right)
+function bisectRight(arr, v) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (v < arr[mid]) hi = mid; else lo = mid + 1;
+  }
+  return lo;
+}
+
+// ---------- Preparación ----------
+const lienzo = document.getElementById("lienzo");
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+lienzo.width = ANCHO * dpr;
+lienzo.height = ALTO * dpr;
+lienzo.style.aspectRatio = ANCHO + " / " + ALTO;
+lienzo.style.width = "min(100vw, calc(100vh * " + (ANCHO / ALTO) + "))";
+const ctx = lienzo.getContext("2d");
+ctx.scale(dpr, dpr);
+
+const xs = [], ys = [];
+for (let x = MARGEN_X; x <= ANCHO - MARGEN_X; x += PASO_X) xs.push(x);
+for (let y = MARGEN_Y_ARR; y <= ALTO - MARGEN_Y_ABJ; y += PASO_Y) ys.push(y);
+const columnas = xs.length, filas = ys.length, total = columnas * filas;
+
+const caracteresBase = [];
+for (let i = 0; i < total; i++) caracteresBase.push(elegir(GLIFOS.slice(3)));
+
+const cx = ANCHO / 2;
+const cy = (MARGEN_Y_ARR + ALTO - MARGEN_Y_ABJ) / 2 + 10;
+const { pts, tipos, luces, alturas } = generarArbol();
+const alturaBase = Math.max(...alturas), alturaPunta = Math.min(...alturas);
+const alturasOrdenadas = alturas.map((a) => -a).sort((a, b) => a - b);
+const rangoAltura = Math.max(1, alturaBase - alturaPunta);
+
+const cielo = [];
+for (let n = 0; n < 125; n++) {
+  const fila = randrange(2, filas - 2);
+  const columna = randrange(2, columnas - 2);
+  if (Math.abs(columna - Math.floor(columnas / 2)) > 18) {
+    cielo.push([fila, columna, uniform(0, TAU)]);
+  }
+}
+
+const digitos = [];
+const centroColumna = Math.floor(columnas / 2);
+for (let n = 0; n < 26; n++) {
+  const fila = randrange(7, filas - 7);
+  const fraccion = fila / Math.max(1, filas - 1);
+  const semiancho = Math.floor((12 + fraccion * 145) / PASO_X);
+  const lado = elegir([-1, 1]);
+  const desplazamiento = randint(4, 9);
+  const columna = centroColumna + lado * (semiancho + desplazamiento);
+  if (columna >= 1 && columna < columnas - 1) {
+    digitos.push([fila, columna, elegir(["6", "7"])]);
+  }
+}
+
+const destellos = [
+  [8, 17, 0.0], [12, 27, 1.1], [18, 15, 2.2],
+  [22, 68, 3.3], [27, 23, 4.4], [30, 65, 5.5],
+].filter(([f, c]) => f < filas && c < columnas);
+
+const estrellaFila = Math.round((cy - 221 - MARGEN_Y_ARR) / PASO_Y);
+const estrellaColumna = Math.round((cx - MARGEN_X) / PASO_X);
+const mascaraEstrella = generarMascaraEstrella();
+const destellosEstrella = [[-4,-5],[-4,5],[0,-5],[0,5],[4,-5],[4,5]];
+
+const FUENTE_LED = "bold 11px Consolas, 'Courier New', monospace";
+const inicio = performance.now();
+let textoTitulo = "";
+
+function actualizar(ahoraMs) {
+  const tiempo = (ahoraMs - inicio) / 1000;
+  const progreso = facilidadCubica(tiempo / DURACION_ENCENDIDO);
+  const anguloY = tiempo * (progreso < 1 ? 0.42 : 0.28);
+  const anguloX = -0.18 + 0.035 * Math.sin(tiempo * 0.7);
+  const rotados = rotarX(rotarY(pts, anguloY), anguloX);
+  const cantidadActiva = bisectRight(alturasOrdenadas, -(alturaBase - progreso * rangoAltura));
+
+  const actualChar = new Array(total).fill(null);
+  const actualColor = new Array(total).fill(null);
+  const prioridad = new Int8Array(total).fill(-1);
+
+  function colocar(fila, columna, caracter, color, nivel) {
+    if (!(fila >= 0 && fila < filas && columna >= 0 && columna < columnas)) return;
+    const i = fila * columnas + columna;
+    if (nivel >= prioridad[i]) {
+      actualChar[i] = caracter;
+      actualColor[i] = color;
+      prioridad[i] = nivel;
+    }
+  }
+
+  for (let k = 0; k < cantidadActiva; k++) {
+    const [x, y, z] = rotados[k];
+    const perspectiva = 680 / Math.max(260, 680 + z);
+    const columna = Math.round((cx + x * perspectiva - MARGEN_X) / PASO_X);
+    const fila = Math.round((cy + y * perspectiva - MARGEN_Y_ARR) / PASO_Y);
+    if (fila < 0 || fila >= filas || columna < 0 || columna >= columnas) continue;
+    const tipo = tipos[k];
+    const luz = limitar01(luces[k] * 0.78 + Math.max(0, Math.min(0.28, (z + 100) / 200)));
+
+    if (tipo === 0) {
+      const color = LED_TRONCO[Math.min(LED_TRONCO.length - 1, Math.floor(luz * LED_TRONCO.length))];
+      colocar(fila, columna, "#", color, 1);
+    } else if (tipo === 1) {
+      const brillo = luz * (0.72 + 0.28 * (0.5 + 0.5 * Math.sin(tiempo * 1.7 + fila * 0.23 + columna * 0.11)));
+      const tono = Math.min(LED_ARBOL.length - 1, Math.floor(brillo * LED_ARBOL.length));
+      let color, caracter;
+      if ((fila * 7 + columna * 13) % 13 === 0 && progreso > 0.3) {
+        color = LED_LUCES[Math.floor(tiempo * 2.1 + fila + columna) % LED_LUCES.length];
+        caracter = "*";
+      } else {
+        color = LED_ARBOL[tono];
+        caracter = caracteresBase[fila * columnas + columna];
+      }
+      colocar(fila, columna, caracter, color, 1);
+    } else {
+      colocar(fila, columna, columna % 2 === 0 ? "♥" : "*", LED_CORAZON, 2);
+    }
+  }
+
+  for (const [fila, columna, fase] of cielo) {
+    const pulso = 0.5 + 0.5 * Math.sin(tiempo * 2 + fase);
+    if (pulso > 0.38) {
+      const tono = Math.min(3, Math.floor(pulso * 4));
+      colocar(fila, columna, pulso > 0.78 ? "*" : "·", LED_LUCES[tono], 3);
+    }
+  }
+
+  for (const [fila, columna, digito] of digitos) {
+    const pulso = 0.5 + 0.5 * Math.sin(tiempo * 2.8 + fila * 0.71 + columna);
+    if (pulso > 0.12) {
+      colocar(fila, columna, digito, LED_DORADO[Math.min(3, Math.floor(pulso * 4))], 4);
+    }
+  }
+
+  const progresoEstrella = limitar01((progreso - 0.79) / 0.19);
+  if (progresoEstrella > 0) {
+    const brilloEstrella = 0.5 + 0.5 * Math.sin(tiempo * 4);
+    for (const [df, dc, caracter, distancia] of mascaraEstrella) {
+      if (distancia <= progresoEstrella) {
+        const tono = Math.min(LED_DORADO.length - 1,
+          Math.floor((0.55 + 0.45 * brilloEstrella) * LED_DORADO.length));
+        colocar(estrellaFila + df, estrellaColumna + dc, caracter, LED_DORADO[tono], 6);
+      }
+    }
+    if (progresoEstrella > 0.45) {
+      destellosEstrella.forEach(([df, dc], i) => {
+        if (Math.sin(tiempo * 4.2 + i * 1.7) > 0.15) {
+          colocar(estrellaFila + df, estrellaColumna + dc, "·", "#93c5fd", 5);
+        }
+      });
+    }
+  }
+
+  if (progreso > 0.28) {
+    for (const [fila, columna, fase] of destellos) {
+      const pulso = 0.5 + 0.5 * Math.sin(tiempo * 3 + fase);
+      if (pulso > 0.58) {
+        for (const [df, dc, ch] of [[0,0,"*"],[-1,0,"·"],[1,0,"·"],[0,-1,"·"],[0,1,"·"]]) {
+          colocar(fila + df, columna + dc, ch, "#fff4ad", 5);
+        }
+      }
+    }
+  }
+
+  // ---------- Dibujo ----------
+  ctx.fillStyle = FONDO;
+  ctx.fillRect(0, 0, ANCHO, ALTO);
+  ctx.font = FUENTE_LED;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (let fila = 0; fila < filas; fila++) {
+    for (let columna = 0; columna < columnas; columna++) {
+      const i = fila * columnas + columna;
+      let caracter, color;
+      if (actualChar[i] !== null) {
+        caracter = actualChar[i]; color = actualColor[i];
+      } else if ((fila + columna) % 4 === 0) {
+        caracter = "·"; color = LED_AMBIENTE;
+      } else {
+        continue;
+      }
+      if (caracter === " ") continue;
+      ctx.fillStyle = color;
+      ctx.fillText(caracter, xs[columna], ys[fila]);
+    }
+  }
+
+  if (progreso >= 0.88) textoTitulo = "FELIZ AÑO";
+  else if (progreso > 0.12) textoTitulo = "Encendiendo el árbol...";
+
+  if (textoTitulo) {
+    ctx.font = "bold 21px Consolas, 'Courier New', monospace";
+    ctx.fillStyle = "#93c5fd";
+    ctx.fillText(textoTitulo, ANCHO / 2, ALTO - 56);
+  }
+
+  requestAnimationFrame(actualizar);
+}
+requestAnimationFrame(actualizar);
+</script>
+</body>
+</html>
