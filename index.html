@@ -3,18 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title></title>
+<title>💜</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #040b18; }
+  html, body { margin: 0; height: 100%; background: #010205; }
   body { display: flex; align-items: center; justify-content: center; }
-  canvas { max-width: 100vw; max-height: 100vh; width: auto; height: auto; background: #040b18; }
+  canvas { max-width: 100vw; max-height: 100vh; background: #010205; }
 </style>
 </head>
 <body>
 <canvas id="lienzo"></canvas>
 <script>
 const ANCHO = 980, ALTO = 760;
-const FONDO = "#040b18";
+const FONDO = "#010205";
 const PASO_X = 11, PASO_Y = 14;
 const MARGEN_X = 36, MARGEN_Y_ARR = 28, MARGEN_Y_ABJ = 92;
 const DURACION_ENCENDIDO = 7.0;
@@ -25,19 +25,10 @@ const LED_TRONCO = ["#1f1612","#36251d","#4d3428"];
 const LED_LUCES = ["#60a5fa","#38bdf8","#93c5fd","#67e8f9"];
 const LED_CORAZON = "#b9f4ff";
 const LED_DORADO = ["#eab308","#facc15","#fde047","#fff4ad"];
-const LED_APAGADO = "#07172b";
-const LED_AMBIENTE = "#102238";
-const MASCARA_ESTRELLA = [
-  "    +    ",
-  "    *    ",
-  "   ***   ",
-  "  *****  ",
-  "*********",
-  " ******* ",
-  "  ** **  ",
-  " **   ** ",
-  "**     **",
-];
+const LED_AMBIENTE = "#0b1017";
+
+const FUENTE_LED = "bold 11px Consolas, 'Courier New', monospace";
+const FUENTE_SIMBOLOS = "'Segoe UI Symbol', 'Noto Sans Symbols2', 'Apple Symbols', 'DejaVu Sans', sans-serif";
 
 // Generador aleatorio con semilla (para que siempre se vea igual)
 function mulberry32(a) {
@@ -130,21 +121,6 @@ function generarArbol() {
   };
 }
 
-function generarMascaraEstrella() {
-  const res = [];
-  const cf = Math.floor(MASCARA_ESTRELLA.length / 2);
-  const cc = Math.floor(MASCARA_ESTRELLA[0].length / 2);
-  MASCARA_ESTRELLA.forEach((renglon, fila) => {
-    [...renglon].forEach((ch, col) => {
-      if (ch !== " ") {
-        const df = fila - cf, dc = col - cc;
-        res.push([df, dc, ch, Math.max(Math.abs(df), Math.abs(dc)) / cc]);
-      }
-    });
-  });
-  return res.sort((a, b) => a[3] - b[3]);
-}
-
 // Cantidad de elementos <= valor en arreglo ordenado (bisect_right)
 function bisectRight(arr, v) {
   let lo = 0, hi = arr.length;
@@ -208,14 +184,14 @@ const destellos = [
   [22, 68, 3.3], [27, 23, 4.4], [30, 65, 5.5],
 ].filter(([f, c]) => f < filas && c < columnas);
 
-const estrellaFila = Math.round((cy - 221 - MARGEN_Y_ARR) / PASO_Y);
-const estrellaColumna = Math.round((cx - MARGEN_X) / PASO_X);
-const mascaraEstrella = generarMascaraEstrella();
-const destellosEstrella = [[-4,-5],[-4,5],[0,-5],[0,5],[4,-5],[4,5]];
+// Estrella grande (★) con destellos alrededor
+const estrellaY = cy - 204;
+const destellosEstrella = [
+  [0, -18, "✧"], [18, 0, "✧"], [0, 18, "✧"], [-18, 0, "✧"],
+  [-12, -12, "·"], [12, -12, "·"], [-12, 12, "·"], [12, 12, "·"],
+];
 
-const FUENTE_LED = "bold 11px Consolas, 'Courier New', monospace";
 const inicio = performance.now();
-let textoTitulo = "";
 
 function actualizar(ahoraMs) {
   const tiempo = (ahoraMs - inicio) / 1000;
@@ -283,25 +259,6 @@ function actualizar(ahoraMs) {
     }
   }
 
-  const progresoEstrella = limitar01((progreso - 0.79) / 0.19);
-  if (progresoEstrella > 0) {
-    const brilloEstrella = 0.5 + 0.5 * Math.sin(tiempo * 4);
-    for (const [df, dc, caracter, distancia] of mascaraEstrella) {
-      if (distancia <= progresoEstrella) {
-        const tono = Math.min(LED_DORADO.length - 1,
-          Math.floor((0.55 + 0.45 * brilloEstrella) * LED_DORADO.length));
-        colocar(estrellaFila + df, estrellaColumna + dc, caracter, LED_DORADO[tono], 6);
-      }
-    }
-    if (progresoEstrella > 0.45) {
-      destellosEstrella.forEach(([df, dc], i) => {
-        if (Math.sin(tiempo * 4.2 + i * 1.7) > 0.15) {
-          colocar(estrellaFila + df, estrellaColumna + dc, "·", "#93c5fd", 5);
-        }
-      });
-    }
-  }
-
   if (progreso > 0.28) {
     for (const [fila, columna, fase] of destellos) {
       const pulso = 0.5 + 0.5 * Math.sin(tiempo * 3 + fase);
@@ -337,13 +294,25 @@ function actualizar(ahoraMs) {
     }
   }
 
-  if (progreso >= 0.88) textoTitulo = "";
-  else if (progreso > 0.12) textoTitulo = "";
+  // Estrella grande y sus destellos (encima de todo)
+  const progresoEstrella = limitar01((progreso - 0.79) / 0.19);
+  if (progresoEstrella > 0) {
+    const brilloEstrella = 0.5 + 0.5 * Math.sin(tiempo * 4);
+    const tono = Math.min(LED_DORADO.length - 1,
+      Math.floor((0.55 + 0.45 * brilloEstrella) * LED_DORADO.length));
+    ctx.font = "bold 29px " + FUENTE_SIMBOLOS;
+    ctx.fillStyle = LED_DORADO[tono];
+    ctx.fillText("★", cx, estrellaY);
 
-  if (textoTitulo) {
-    ctx.font = "bold 21px Consolas, 'Courier New', monospace";
-    ctx.fillStyle = "#93c5fd";
-    ctx.fillText(textoTitulo, ANCHO / 2, ALTO - 56);
+    ctx.font = "bold 13px " + FUENTE_SIMBOLOS;
+    destellosEstrella.forEach(([dx, dy, simbolo], i) => {
+      const brilloDestello = Math.sin(tiempo * 4.2 + i * 1.7);
+      if (progresoEstrella > 0.35 && brilloDestello > -0.1) {
+        const paleta = i % 2 ? LED_DORADO : LED_LUCES;
+        ctx.fillStyle = paleta[(i + Math.floor(tiempo * 2)) % paleta.length];
+        ctx.fillText(simbolo, cx + dx, estrellaY + dy);
+      }
+    });
   }
 
   requestAnimationFrame(actualizar);
